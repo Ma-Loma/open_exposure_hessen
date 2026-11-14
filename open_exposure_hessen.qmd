@@ -59,12 +59,37 @@ airpoll_folder <-
 shp_files <- list.files(path = airpoll_folder, pattern = "\\.shp$", full.names = TRUE)
 
 print(shp_files)
+data_schadstoffe <- data.frame()
+for (i in 1:length(shp_files)) {
+  schadstoffname <- shp_files[i] |>
+    basename() |>
+    stringr::str_split_1("_") |>
+    _[1]
+  
+  print(schadstoffname)
+  
+  data <- shp_files[i] |>
+    sf::st_read() |>
+    sf::st_drop_geometry() |>
+    select(Index, MEAN) |>
+    mutate(schadstoff = schadstoffname)
+  
+  data_schadstoffe <-
+    data_schadstoffe |>
+    rbind(data)
+}
 
-no2<-shp_files[2] |> 
-  sf::st_read()
+data_schadstoffe_w<-data_schadstoffe |> 
+  pivot_wider(names_from = schadstoff, values_from = MEAN)
 
-pm25<-shp_files[6] |> 
-  sf::st_read()
+raster<-shp_files[1] |> 
+  sf::st_read() |> 
+  select(-MEAN)
+
+raster<-raster |> 
+  left_join(data_schadstoffe_w)
+
+
 
 ```
 
