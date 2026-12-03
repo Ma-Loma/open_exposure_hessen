@@ -1,5 +1,5 @@
 ---
-title: "Zubereitungsbericht und Beschreibung der Expositionsdaten an Hauskoordinaten"
+title: "Verarbeitungsbericht und Beschreibung der Expositionsdaten an Hauskoordinaten"
 author: "Matthias Lochmann"
 format: typst
 editor: visual
@@ -20,7 +20,16 @@ library(sf)
 
 ```
 
-## Problemstellung
+## Problemstellung und Datenlage im HLNUG
+
+Für die epidemiologische Forschung ist es sinnvoll, zu jeder Adresse in Hessen möglichst viele Umweltexpositonswerte in einer Tabelle zur Verfügung zu haben.
+Im HLNUG liegen die Expositonsdaten in verschiedenen Formaten (z.B. als Rasterdaten mit Luftchadstoffimmissionen oder als Punktshapes der Fassadenpunkte mit Fassadenpegeln) vor.
+An den Fassadenpunkten ist zwar Adressen angehängt, aber nicht die Postleitzahlen. 
+Es gibt zwar Hauskoordinaten, diese haben aber keine offene Lizenz und dürfen nicht nach extern weitergegeben werden.
+
+## Datenübersicht
+
+### Wo wohnen die Leute?
 
 ```{r}
 #| label: lese_geo
@@ -31,12 +40,35 @@ ni_path <-
 isen_gkz<-"438009"
 
 layers_neuIsenburg<-sf::st_layers(ni_path)
-hk <- sf::st_read(ni_path, layer = "Hauskoordinaten_NeuIsenburg") |>
-  sf::st_set_crs(25832)
+```
+
+In einem externen Programm wurden auf Flurstücke (hier am Beispiel Neu-Isenburgs, eingefärbt nach der Kennziffer FL)
+
+
+```{r}
+#| label: flurstuecke
+
 flurstuecke <- sf::st_read(ni_path, layer = "Flurstücke_NeuIsenburg") |>
   sf::st_set_crs(25832)
+flurstuecke |> 
+  ggplot(aes(fill = FL))+
+  geom_sf()
 
 ```
+
+die Informationen der darin liegenden Hauskoordinaten inklusive PLZ (hier am Beispiel Neu-Isenburgs, eingefärbt nach der Gemarkungs-ID) 
+
+```{r}
+#| label: Hauskoordinaten
+hk <- sf::st_read(ni_path, layer = "Hauskoordinaten_NeuIsenburg") |>
+  sf::st_set_crs(25832)
+
+hk |> 
+  ggplot(aes(color = GEMARKUNG_ID))+
+  geom_sf()
+```
+
+übertragen und im letzten Schritt dann auf die Fassadenpunkte.
 
 ```{r}
 #| label: fassadenpunkte
@@ -48,8 +80,20 @@ shp_fasp_files <- data.frame(
 ) 
 
 print(shp_fasp_files)
+isen_fp<-shp_fasp_files |> 
+  filter(str_detect(files,isen_gkz)) |> 
+  sf::st_read()
+
+isen_fp |> 
+  ggplot() + 
+  geom_sf(aes(color = EW),shape = ".")
+
 ```
 
+
+### Luftverschmutzung
+
+Im IVU-Bericht für das Stichjahr 2019 wurden Raster für Schadstoffe berechnet.
 
 ```{r}
 #| label: airpoll
@@ -92,6 +136,28 @@ raster<-raster |>
 
 
 ```
+
+Hier als Beispiel die Hessen-Karte für PM2,5 
+
+```{r}
+#| label: PM25_Karte
+raster |> 
+  ggplot() + 
+  geom_sf(aes(fill = pm25),
+          color = NA) + 
+  scale_fill_viridis_c(option = "plasma")
+
+```
+
+Insgesamt liegen folgende Schadstoffwerte vor 
+```{r}
+raster |> 
+  select(-Index,-geometry) |> 
+  names()
+
+```
+
+# Zusammenführen
 
 ```{r}
 #| label: plot_HK
