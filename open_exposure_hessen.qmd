@@ -12,7 +12,6 @@ execute:
 ```{r}
 #| label: front_matter
 rm(list = ls())
-.libPaths("C:/Users/lochmannm/Documents/R/library-4.6.2")
 library(tidyverse)
 library(readxl)
 library(flextable)
@@ -23,32 +22,124 @@ library(sf)
 ## Problemstellung und Datenlage im HLNUG
 
 Für die epidemiologische Forschung ist es sinnvoll, zu jeder Adresse in Hessen möglichst viele Umweltexpositonswerte in einer Tabelle zur Verfügung zu haben.
-Im HLNUG liegen die Expositonsdaten in verschiedenen Formaten (z.B. als Rasterdaten mit Luftchadstoffimmissionen oder als Punktshapes der Fassadenpunkte mit Fassadenpegeln) vor.
-An den Fassadenpunkten ist zwar Adressen angehängt, aber nicht die Postleitzahlen. 
+Im HLNUG liegen die Expositonsdaten in verschiedenen Formaten (z.B. als Rasterdaten mit Luftschadstoffimmissionen oder als Punktshapes der Fassadenpunkte mit Fassadenpegeln) vor.
+An den Fassadenpunkten sind zwar Adressen angehängt, aber nicht die Postleitzahlen. 
 Es gibt zwar Hauskoordinaten, diese haben aber keine offene Lizenz und dürfen nicht nach extern weitergegeben werden.
 
 ## Datenübersicht
 
-### Wo wohnen die Leute?
-
 ```{r}
-#| label: lese_geo
+#| label: Parameter_und_Pfade
 
 data_folder <- "C:/Users/lochmannm/Documents/SourceFFR/data/"
-ni_path <-
+path_amtl_isenburg <-
   paste0(data_folder, "NeuIsenburg/Betrachte FasP.gdb")
-isen_gkz<-"438009"
+beispiel_gkz<-"438009"
 
-layers_neuIsenburg<-sf::st_layers(ni_path)
+fasp_folder <-
+  paste0(data_folder, "FasP/")
+
+shp_fasp_files <- data.frame(
+  files=list.files(path = fasp_folder, pattern = "\\.shp$", full.names = TRUE)
+)
+
+gv_kreis_gemeinden <- read_csv("~/SourceFFR/data/gv_kreis_gemeinden.csv") |> 
+  mutate(gkz = str_sub(gemeinde_kennziffer,start = 3))
+
+beispiel_gemeinde<-
+  gv_kreis_gemeinden |> 
+  filter(gkz == beispiel_gkz)
+
 ```
 
-In einem externen Programm wurden auf Flurstücke (hier am Beispiel Neu-Isenburgs, eingefärbt nach der Kennziffer FL)
+
+### Fassadenpunkte
+
+Die Fassadenpunkte, aus der Lärmkartierung enthalten Lageinformationen und Pegel über den kartierten Straßenlärm (LDEN und Lnight). Tabellarisch sieht das so aus:
+```{r}
+#| label: head_faso
+beispiel_fp<-shp_fasp_files |> 
+  filter(str_detect(files,beispiel_gkz)) |> 
+  sf::st_read()
+
+beispiel_fp |> 
+  head()
+
+```
+
+In Kartendarstellung, hier dargestellt der LDEN-Wert:
+
+```{r}
+#| label: fassadenpunkte
+
+
+beispiel_fp |>
+  ggplot() +
+  geom_sf(aes(color = LDEN), shape = ".") +
+  labs(
+    title = paste(
+      "Fassadenpunkte dargestellt am Beispiel",
+      beispiel_gemeinde$gemeinde_bezeichnung
+    )
+  )+
+  scale_color_viridis_c(option = "plasma")
+
+```
+
+Hier alle Fassadenpunkte eines zufällig ausgewählten Hauses:
+```{r}
+beispiel_fp |>
+  filter(n() > 15, .by = FBID) |> 
+  filter(FBID %in% sample(unique(FBID), size = 1)) |>
+    ggplot() +
+  geom_sf(aes(color = LDEN))+
+  scale_color_viridis_c(option = "plasma") +
+  labs(
+    title = paste(
+      "Fassadenpunkte eines zufällig ausgewählten Hauses\nder Beispielkommune",
+      beispiel_gemeinde$gemeinde_bezeichnung
+    ))
+  
+```
+
+### Hauskoordinaten
+
+```{r}
+#| label: untersuche_layer
+#| eval: false
+#| include: false
+layers_neuIsenburg<-sf::st_layers(path_amtl_isenburg)
+```
+
+Anders als die vorliegenden Fassaedenpunkte enthalten die im HLNUG vorliegenden Hauskoordinaten vollständige postalische Angaben. Die Hauskoordinaten kommen von der Zentralen Stelle Hauskoordinaten und Hausumringe (ZSHH) im Landesamt für Digitalisierung, Breitband und Vermessung Bayern und werden über das HLBG an uns mit folgender Angabe ausgeliefert:
+„Die Daten dürfen ausschließlich für Ihre Aufgaben bzw. die Ihnen beauftragten Aufgaben verwendet werden. Eine Weitergabe an Dritte ist aus Lizenzgründen nicht zulässig.“
+Am Beispiel Neu-Isenburg wird hier illustriert, wie die Hauskoordinaten liegen:
+
+```{r}
+#| label: Hauskoordinaten
+
+hk <- sf::st_read(path_amtl_isenburg, layer = "Hauskoordinaten_NeuIsenburg") |>
+  sf::st_set_crs(25832)
+
+hk |>
+  ggplot(aes(color = GEMARKUNG_ID)) +
+  geom_sf() +
+  labs(
+    title = paste0(
+      "Hauskoordinaten dargestellt am Beispiel ",
+      beispiel_gemeinde$gemeinde_bezeichnung,
+      ",\nhier farblich unterteilt nach der Gemarkung."
+    )
+  )
+```
+
+Zur Verbindung zwischen Daten der Hauskoordinaten mit den Fassadenpunkten, wird der Umweg über die Flurstücke gegangen. Hier die Flurstücke am Beispiel Neu-Isenburgs dargestellt, eingefärbt nach der Kennziffer FL (die Bedeutung der Kennzifer ist nicht relevant, es geht nur um die räumlichen Polygone).
 
 
 ```{r}
 #| label: flurstuecke
 
-flurstuecke <- sf::st_read(ni_path, layer = "Flurstücke_NeuIsenburg") |>
+flurstuecke <- sf::st_read(path_amtl_isenburg, layer = "Flurstücke_NeuIsenburg") |>
   sf::st_set_crs(25832)
 flurstuecke |> 
   ggplot(aes(fill = FL))+
@@ -56,37 +147,146 @@ flurstuecke |>
 
 ```
 
-die Informationen der darin liegenden Hauskoordinaten inklusive PLZ (hier am Beispiel Neu-Isenburgs, eingefärbt nach der Gemarkungs-ID) 
+
+In einem externen Programm (arcGis) wurden zunächst die Daten der Hauskoordinaten raumbezogen auf jeweils das Flurstücke übertragen, in dem die Hauskoordinate liegt.
+Danach wurden diese Daten auf alle Fassadenpunkte übertragen, deren Schwerpunkt im Flurstück liegen.
 
 ```{r}
-#| label: Hauskoordinaten
-hk <- sf::st_read(ni_path, layer = "Hauskoordinaten_NeuIsenburg") |>
-  sf::st_set_crs(25832)
 
-hk |> 
-  ggplot(aes(color = GEMARKUNG_ID))+
-  geom_sf()
+isen_innen <- function(input) {
+  mittel_x = mean(hk$OSTWERT)
+  mittel_y = mean(hk$NORDWERT)
+  sf::st_crop(
+    input,
+    xmin = mittel_x - 70,
+    xmax = mittel_x + 120,
+    ymin = mittel_y - 100,
+    ymax = mittel_y + 70
+  )
+}
+
+
+beispiel_fp_cg <-beispiel_fp |> 
+  mutate(x=st_coordinates(geometry)[,1],
+         y=st_coordinates(geometry)[,2]) |> 
+  sf::st_drop_geometry() |> 
+  group_by(FBID) |> 
+  summarise(
+    LDEN_max = max(LDEN, na.rm =TRUE),
+    LNGT_max = max(LNGT, na.rm =TRUE),
+    x = mean(x, na.rm = TRUE),
+    y = mean(y, na.rm = TRUE),
+    .groups="drop"
+  ) |> 
+    st_as_sf(coords = c("x", "y"), crs = st_crs(beispiel_fp))
 ```
 
-übertragen und im letzten Schritt dann auf die Fassadenpunkte.
+An einem Kartenausschnitt wird die relative Lage illustriert
+- der Fassadenpunkte (rot)
+- gruppiert nach Gebäuden deren Schwerpunkte (grün) - zur Illustration hier mit blauen Linien verbunden
+- die Flurstücken ist (schwarz)
+- die Hauskoordinaten (magenta Kreuze) und den dazugehörigen Hausnummern.
 
 ```{r}
-#| label: fassadenpunkte
-fasp_folder <-
-  paste0(data_folder, "FasP/")
+#| label: sternenplot
 
-shp_fasp_files <- data.frame(
-  files=list.files(path = fasp_folder, pattern = "\\.shp$", full.names = TRUE)
-) 
 
-print(shp_fasp_files)
-isen_fp<-shp_fasp_files |> 
-  filter(str_detect(files,isen_gkz)) |> 
-  sf::st_read()
+sterngebilde <- function(cg_feature, fp_feature) {
+  # 1) harmonise CRS and FBID type
+  fp <- st_transform(fp_feature, st_crs(cg_feature)) %>%
+    mutate(FBID = as.character(FBID))
+  cg <- st_transform(cg_feature, st_crs(fp)) %>%
+    mutate(FBID = as.character(FBID))
+  
+  # 2) plain coordinates, then all cg-point x fp-point pairs with the same FBID
+  cg_xy <- as.data.frame(st_coordinates(cg)) %>% mutate(FBID = cg$FBID)
+  fp_xy <- as.data.frame(st_coordinates(fp)) %>% mutate(FBID = fp$FBID)
+  
+  paare <- inner_join(cg_xy, fp_xy, by = "FBID")
+  # 3) one LINESTRING per pair
+  linien <- st_sf(FBID = paare$FBID,
+                  geometry = st_sfc(
+                    mapply(
+                      function(x1, y1, x2, y2)
+                        st_linestring(cbind(c(x1, x2), c(y1, y2))),
+                      paare$X.x,
+                      paare$Y.x,
+                      paare$X.y,
+                      paare$Y.y,
+                      SIMPLIFY = FALSE
+                    ),
+                    crs = st_crs(fp)
+                  ))
+  
+  return(linien)
+}
 
-isen_fp |> 
-  ggplot() + 
-  geom_sf(aes(color = EW),shape = ".")
+linien<-sterngebilde(beispiel_fp_cg,beispiel_fp)
+
+flurstuecke_lines <- flurstuecke |> 
+#  lwgeom::st_curve_to_linear() |> 
+  sf::st_cast("MULTIPOLYGON") |> 
+  sf::st_boundary()
+
+hk <- hk |> 
+  mutate(hnr_full = if_else(is.na(HNR_ZUS),
+                            HNR,
+                            paste0(HNR,HNR_ZUS)
+                            )
+         )
+
+# 4) plot – lines first so the points stay on top
+ggplot() +
+  geom_sf(data = isen_innen(flurstuecke_lines)) +
+  geom_sf(data = isen_innen(linien), color = "blue", linewidth = 0.3) +
+  geom_sf(data = isen_innen(beispiel_fp), color = "red") +
+  geom_sf(data = isen_innen(beispiel_fp_cg), color = "green") + 
+  geom_sf(data = isen_innen(hk), color = "magenta", shape = "x")+
+  geom_sf_text(
+    data = isen_innen(hk),
+    aes(label = hnr_full),
+    color = "magenta",
+    size = 3,
+    nudge_y = 2 # Adjust this value (in CRS map units) so text doesn't cover the 'x'
+  ) + 
+  theme_void()
+```
+
+Nun werden die Daten der Hauskoordinaten lagebezogen (also innerhalb dem jeweils selben Flurstück liegend wie der Schwerpunkt) an die Fassenpunkte verbunden.
+```{r}
+#| label: lagebezogen_vereinigen
+# 1) flurstuecke zuerst in lineare MULTIPOLYGONs umwandeln + ID pro Zeile
+flurstuecke_id <- flurstuecke %>%
+  st_cast("MULTIPOLYGON") %>%
+  mutate(.flurstueck_idx = row_number()) %>%
+  select(.flurstueck_idx)
+
+# 2) beispiel_fp_cg-Punkte den Flurstücken zuordnen
+cg_fl <- st_join(
+  select(beispiel_fp_cg, FBID),
+  flurstuecke_id,
+  join = st_within,
+  left = FALSE
+) %>%
+  st_drop_geometry()
+
+# 3) hk-Punkte den Flurstücken zuordnen
+hk_fl <- st_join(
+  select(hk, DS_ID),
+  flurstuecke_id,
+  join = st_within,
+  left = FALSE
+) %>%
+  st_drop_geometry()
+
+# 4) n:m-Verknüpfungstabelle (FBID <-> DS_ID)
+rel_fbid_dsid <- inner_join(
+  cg_fl,
+  hk_fl,
+  by = ".flurstueck_idx",
+  relationship = "many-to-many"
+) %>%
+  distinct(FBID, DS_ID)
 
 ```
 
