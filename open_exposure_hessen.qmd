@@ -21,7 +21,7 @@ library(sf)
 
 ## Problemstellung und Datenlage im HLNUG
 
-Für die epidemiologische Forschung ist es sinnvoll, zu jeder Adresse in Hessen möglichst viele Umweltexpositonswerte in einer Tabelle zur Verfügung zu haben.
+Für die epidemiologische Forschung ist es sinnvoll, zu jeder Adresse in Hessen verschiedene Werte der dort vorhandenen Umweltexpositionen in einer Tabelle zur Verfügung zu haben.
 Im HLNUG liegen die Expositonsdaten in verschiedenen Formaten (z.B. als Rasterdaten mit Luftschadstoffimmissionen oder als Punktshapes der Fassadenpunkte mit Fassadenpegeln) vor.
 An den Fassadenpunkten sind zwar Adressen angehängt, aber nicht die Postleitzahlen. 
 Es gibt zwar Hauskoordinaten, diese haben aber keine offene Lizenz und dürfen nicht nach extern weitergegeben werden.
@@ -77,16 +77,18 @@ beispiel_fp |>
   ggplot() +
   geom_sf(aes(color = LDEN), shape = ".") +
   labs(
-    title = paste(
-      "Fassadenpunkte dargestellt am Beispiel",
+    title = paste0(
+      "Fassadenpunkte dargestellt \nam Beispiel\n",
       beispiel_gemeinde$gemeinde_bezeichnung
     )
   )+
-  scale_color_viridis_c(option = "plasma")
+  scale_color_viridis_c(option = "plasma") + 
+  theme_void() + 
+  theme(legend.position = "bottom")
 
 ```
 
-Hier alle Fassadenpunkte eines zufällig ausgewählten Hauses:
+Hier alle Fassadenpunkte eines zufällig ausgewählten Hauses (mit über 15 Fassadenpunkten) in der Beispielkommune:
 ```{r}
 beispiel_fp |>
   filter(n() > 15, .by = FBID) |> 
@@ -98,7 +100,8 @@ beispiel_fp |>
     title = paste(
       "Fassadenpunkte eines zufällig ausgewählten Hauses\nder Beispielkommune",
       beispiel_gemeinde$gemeinde_bezeichnung
-    ))
+    )) + 
+  theme_void()
   
 ```
 
@@ -111,26 +114,29 @@ beispiel_fp |>
 layers_neuIsenburg<-sf::st_layers(path_amtl_isenburg)
 ```
 
-Anders als die vorliegenden Fassaedenpunkte enthalten die im HLNUG vorliegenden Hauskoordinaten vollständige postalische Angaben. Die Hauskoordinaten kommen von der Zentralen Stelle Hauskoordinaten und Hausumringe (ZSHH) im Landesamt für Digitalisierung, Breitband und Vermessung Bayern und werden über das HLBG an uns mit folgender Angabe ausgeliefert:
+Anders als die vorliegenden Fassadenpunkte (mit Straßenlärmpegeln aus der Umgebungslärmkartierung) enthalten die im HLNUG vorliegenden Hauskoordinaten (ohne Umweltinformationen) vollständige postalische Angaben. Die Hauskoordinaten kommen von der Zentralen Stelle Hauskoordinaten und Hausumringe (ZSHH) im Landesamt für Digitalisierung, Breitband und Vermessung Bayern und werden über das HLBG an uns mit folgender Angabe ausgeliefert:
 „Die Daten dürfen ausschließlich für Ihre Aufgaben bzw. die Ihnen beauftragten Aufgaben verwendet werden. Eine Weitergabe an Dritte ist aus Lizenzgründen nicht zulässig.“
 Am Beispiel Neu-Isenburg wird hier illustriert, wie die Hauskoordinaten liegen:
 
 ```{r}
 #| label: Hauskoordinaten
+#| out-width: "100%"
 
 hk <- sf::st_read(path_amtl_isenburg, layer = "Hauskoordinaten_NeuIsenburg") |>
   sf::st_set_crs(25832)
 
 hk |>
   ggplot(aes(color = GEMARKUNG_ID)) +
-  geom_sf() +
+  geom_sf(shape = ".") +
   labs(
     title = paste0(
-      "Hauskoordinaten dargestellt am Beispiel ",
+      "Hauskoordinaten dargestellt am Beispiel\n",
       beispiel_gemeinde$gemeinde_bezeichnung,
       ",\nhier farblich unterteilt nach der Gemarkung."
     )
-  )
+  ) + 
+  theme_void() + 
+  theme(legend.position = "bottom")
 ```
 
 Zur Verbindung zwischen Daten der Hauskoordinaten mit den Fassadenpunkten, wird der Umweg über die Flurstücke gegangen. Hier die Flurstücke am Beispiel Neu-Isenburgs dargestellt, eingefärbt nach der Kennziffer FL (die Bedeutung der Kennzifer ist nicht relevant, es geht nur um die räumlichen Polygone).
