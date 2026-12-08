@@ -90,6 +90,8 @@ beispiel_fp |>
 
 Hier alle Fassadenpunkte eines zufällig ausgewählten Hauses (mit über 15 Fassadenpunkten) in der Beispielkommune:
 ```{r}
+#| label: einzelHaus
+
 beispiel_fp |>
   filter(n() > 15, .by = FBID) |> 
   filter(FBID %in% sample(unique(FBID), size = 1)) |>
@@ -144,20 +146,25 @@ Zur Verbindung zwischen Daten der Hauskoordinaten mit den Fassadenpunkten, wird 
 
 ```{r}
 #| label: flurstuecke
+#| out-width: "100%"
 
 flurstuecke <- sf::st_read(path_amtl_isenburg, layer = "Flurstücke_NeuIsenburg") |>
   sf::st_set_crs(25832)
 flurstuecke |> 
   ggplot(aes(fill = FL))+
-  geom_sf()
+  geom_sf()+
+  theme_void() + 
+  theme(legend.position = "bottom")
 
 ```
 
 
-In einem externen Programm (arcGis) wurden zunächst die Daten der Hauskoordinaten raumbezogen auf jeweils das Flurstücke übertragen, in dem die Hauskoordinate liegt.
+Zum Zusammenführen von Adressen und Fassadenpunkten werden 
+- die Daten der Hauskoordinaten raumbezogen auf jeweils das Flurstücke übertragen, in dem die Hauskoordinate liegt.
 Danach wurden diese Daten auf alle Fassadenpunkte übertragen, deren Schwerpunkt im Flurstück liegen.
 
 ```{r}
+#| label: schwerpunkte
 
 isen_innen <- function(input) {
   mittel_x = mean(hk$OSTWERT)
@@ -195,7 +202,7 @@ An einem Kartenausschnitt wird die relative Lage illustriert
 
 ```{r}
 #| label: sternenplot
-
+#| out-width: "100%"
 
 sterngebilde <- function(cg_feature, fp_feature) {
   # 1) harmonise CRS and FBID type
@@ -244,10 +251,17 @@ hk <- hk |>
 # 4) plot – lines first so the points stay on top
 ggplot() +
   geom_sf(data = isen_innen(flurstuecke_lines)) +
-  geom_sf(data = isen_innen(linien), color = "blue", linewidth = 0.3) +
-  geom_sf(data = isen_innen(beispiel_fp), color = "red") +
-  geom_sf(data = isen_innen(beispiel_fp_cg), color = "green") + 
-  geom_sf(data = isen_innen(hk), color = "magenta", shape = "x")+
+  geom_sf(data = isen_innen(linien), color = "blue",
+          linewidth = 0.3) +
+  geom_sf(data = isen_innen(beispiel_fp),
+          color = "red",
+          shape =".") +
+  geom_sf(data = isen_innen(beispiel_fp_cg),
+          color = "green",
+          shape =".") + 
+  geom_sf(data = isen_innen(hk),
+          color = "magenta",
+          shape = "x")+
   geom_sf_text(
     data = isen_innen(hk),
     aes(label = hnr_full),
