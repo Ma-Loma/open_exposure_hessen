@@ -31,7 +31,7 @@ Es gibt zwar Hauskoordinaten, diese haben aber keine offene Lizenz und dürfen n
 ```{r}
 #| label: Parameter_und_Pfade
 
-data_folder <- "C:/Users/lochmannm/Documents/SourceFFR/data/"
+data_folder <- "C:/Users/User/Documents/SourceFFR/data/"
 path_amtl_isenburg <-
   paste0(data_folder, "NeuIsenburg/Betrachte FasP.gdb")
 beispiel_gkz<-"438009"
@@ -43,7 +43,7 @@ shp_fasp_files <- data.frame(
   files=list.files(path = fasp_folder, pattern = "\\.shp$", full.names = TRUE)
 )
 
-gv_kreis_gemeinden <- read_csv("~/SourceFFR/data/gv_kreis_gemeinden.csv") |> 
+gv_kreis_gemeinden <- read_csv(paste0(data_folder,"gv_kreis_gemeinden.csv")) |> 
   mutate(gkz = str_sub(gemeinde_kennziffer,start = 3))
 
 beispiel_gemeinde<-
@@ -141,7 +141,7 @@ hk |>
   theme(legend.position = "bottom")
 ```
 
-Zur Verbindung zwischen Daten der Hauskoordinaten mit den Fassadenpunkten, wird der Umweg über die Flurstücke gegangen. Hier die Flurstücke am Beispiel Neu-Isenburgs dargestellt, eingefärbt nach der Kennziffer FL (die Bedeutung der Kennzifer ist nicht relevant, es geht nur um die räumlichen Polygone).
+Zur Verbindung zwischen Daten der Hauskoordinaten mit den Fassadenpunkten, wird der Umweg über die Flurstücke gegangen. Hier die Flurstücke am Beispiel Neu-Isenburgs dargestellt.
 
 
 ```{r}
@@ -151,16 +151,14 @@ Zur Verbindung zwischen Daten der Hauskoordinaten mit den Fassadenpunkten, wird 
 flurstuecke <- sf::st_read(path_amtl_isenburg, layer = "Flurstücke_NeuIsenburg") |>
   sf::st_set_crs(25832)
 flurstuecke |> 
-  ggplot(aes(fill = FL))+
+  ggplot(fill = NA)+
   geom_sf()+
-  theme_void() + 
-  theme(legend.position = "bottom")
+  theme_void()
 
 ```
 
 
-Zum Zusammenführen von Adressen und Fassadenpunkten werden 
-- die Daten der Hauskoordinaten raumbezogen auf jeweils das Flurstücke übertragen, in dem die Hauskoordinate liegt.
+Zum Zusammenführen von Adressen und Fassadenpunkten werden die  Daten der Hauskoordinaten raumbezogen auf jeweils das Flurstücke übertragen, in dem die Hauskoordinate liegt.
 Danach wurden diese Daten auf alle Fassadenpunkte übertragen, deren Schwerpunkt im Flurstück liegen.
 
 ```{r}
@@ -310,6 +308,58 @@ rel_fbid_dsid <- inner_join(
 
 ```
 
+```{r}
+#| label = stat_lin
+
+# Anzahl Nachbarn je Knoten: Adressen je Gebaeude (FBID) / Gebaeude je Adresse (DS_ID)
+fbid_n <- rel_fbid_dsid |> count(FBID, name = "n_dsid")
+dsid_n <- rel_fbid_dsid |> count(DS_ID, name = "n_fbid")
+
+fbid_n |> count(n_dsid, name = "n_keys")
+dsid_n |> count(n_fbid, name = "n_keys")
+```
+
+### Struktur der n:m-Relation (FBID <-> DS_ID)
+
+`rel_fbid_dsid` verknüpft Gebäude (`FBID`) mit Adressen (`DS_ID`) und ist in beide
+Richtungen mehrdeutig:
+
+- **Gebäude -> Adressen:** Median 1, Mittel 1,36; nur 14,7 % der 15.290 Gebäude
+  haben mehr als eine Adresse.
+- **Adresse -> Gebäude:** Median 3, Mittel 3,83; 80,2 % der 5.450 Adressen haben
+  mehr als ein Gebäude.
+
+Die Adress-Seite ist also die "Hub"-Seite. Der bipartite Graph ist sehr dünn
+(Dichte 0,0003).
+
+| Seite | Knoten | Median | Mittel | p90 | p99 | max | Anteil > 1 |
+|---|---|---|---|---|---|---|---|
+| Adressen je Gebäude (FBID) | 15.290 | 1 | 1,36 | 2 | 8 | 27 | 14,7 % |
+| Gebäude je Adresse (DS_ID) | 5.450 | 3 | 3,83 | 7 | 21 | 44 | 80,2 % |
+
+**Achtung - die Relation ist ein Parcel-Kreuzprodukt, keine echte Zuordnung.**
+Die Kanten entstehen, weil `st_join` über das Flurstück läuft: jedes Gebäude und
+jeder Adresspunkt desselben Flurstücks werden vollständig miteinander verbunden
+(Clique). Die Summe über alle Flurstücke von `n_FBID * n_DS_ID` ergibt exakt
+20.876 - also genau die Kantenzahl von `rel_fbid_dsid`. Von 5.790 Flurstücken
+enthalten 329 mehr als ein Gebäude **und** mehr als eine Adresse; diese erzeugen
+das Kreuzprodukt.
+
+Ein Extremfall illustriert das: **Flurstück 7065 enthält 44 Gebäude und 27
+Adressen => 44 * 27 = 1.188 Kanten** (rund 6 % der gesamten Tabelle). Alle 44
+Gebäude tragen dort dieselbe Adressmenge - ein Artefakt der Parcel-Verknüpfung.
+Folglich kollabieren die 15.290 Gebäude auf nur 4.832 verschiedene Adressmengen;
+nur 1.025 Gebäude besitzen eine eindeutige Adresse.
+
+Eine naive 1:1-Zuordnung innerhalb der Flurstücke käme auf mindestens 5.379
+Links; das Kreuzprodukt bläht die Kantenzahl auf 20.876 auf (rund 4x).
+
+**Konsequenz:** `DS_ID` darf nicht als "die Adresse dieses Gebäudes" gelesen
+werden. Für eine fachlich korrekte Gebäude-Adresse-Zuordnung bietet sich statt
+der Parcel-Mitgliedschaft z. B. `st_nearest_feature` (nächster Adresspunkt zum
+Gebäude) oder ein gemeinsamer Schlüssel an. Wird nur die Parcel-Zugehörigkeit
+benötigt, sollten `(Flurstück, FBID)` und `(Flurstück, DS_ID)` getrennt gehalten
+werden, statt das Kreuzprodukt zu materialisieren.
 
 ### Luftverschmutzung
 
